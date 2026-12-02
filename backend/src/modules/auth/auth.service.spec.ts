@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import { OrganizationsService } from '../organizations/organizations.service';
 import { StoresService } from '../stores/stores.service';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
@@ -52,6 +53,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         { provide: UsersService, useValue: mockUsersService },
+        { provide: ConfigService, useValue: { get: (key: string) => (key === 'PLATFORM_OTP_ORG_ID' ? 'platform-org' : undefined) } },
         { provide: JwtService, useValue: mockJwtService },
         { provide: OrganizationsService, useValue: mockOrganizationsService },
         { provide: StoresService, useValue: mockStoresService },

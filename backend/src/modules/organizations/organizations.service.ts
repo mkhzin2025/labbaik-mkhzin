@@ -59,6 +59,8 @@ export class OrganizationsService {
 
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
+    // The platform operator belongs to no tenant; giving it a workspace here would open tenant routes to it.
+    if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('حساب إدارة المنصة لا يملك مساحة عمل.');
 
     const base = this.slugify(user.fullName || user.email.split('@')[0]) || 'workspace';
     const organization = await this.organizationRepository.save(this.organizationRepository.create({

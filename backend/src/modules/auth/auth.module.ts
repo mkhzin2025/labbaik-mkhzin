@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { UsersModule } from '../users/users.module';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { PlatformJwtStrategy } from './strategies/platform-jwt.strategy';
 import { SmsService } from './sms.service';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { StoresModule } from '../stores/stores.module';
@@ -30,7 +31,7 @@ import { MetaWhatsAppModule } from '../meta-whatsapp/meta-whatsapp.module';
       }),
     }),
   ],
-  providers: [AuthService, JwtStrategy, SmsService],
+  providers: [AuthService, JwtStrategy, PlatformJwtStrategy, SmsService],
   controllers: [AuthController],
   exports: [AuthService],
 })

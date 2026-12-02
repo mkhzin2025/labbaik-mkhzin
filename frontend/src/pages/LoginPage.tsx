@@ -10,6 +10,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Alert } from '../components/ui/Alert';
 import { useTheme } from '../context/ThemeContext';
+import { endPlatformFlag, startPlatformSession } from '../lib/platform-session';
 
 type CodeChannel = 'sms' | 'whatsapp';
 
@@ -41,7 +42,13 @@ export default function LoginPage() {
     return 'حدث خطأ في الاتصال، يرجى المحاولة لاحقاً.';
   };
 
-  const finish = (data: { token: string; user: unknown; organization?: unknown }) => {
+  const finish = (data: { token: string; user: unknown; organization?: unknown; platform?: boolean }) => {
+    if (data.platform) {
+      startPlatformSession(data.token, data.user);
+      navigate('/platform');
+      return;
+    }
+    endPlatformFlag();
     localStorage.setItem('access_token', data.token);
     localStorage.setItem('user', JSON.stringify(data.user));
     localStorage.removeItem('access'); // the dashboard fetches this account's role

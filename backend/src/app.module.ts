@@ -46,6 +46,7 @@ import { PricingRule } from './modules/billing/entities/pricing-rule.entity';
 import { AccountDeletionModule } from './modules/account-deletion/account-deletion.module';
 import { AccountDeletionRequest } from './modules/account-deletion/entities/account-deletion-request.entity';
 import { StoreChatModule } from './modules/store-chat/store-chat.module';
+import { PlatformModule } from './modules/platform/platform.module';
 
 
 @Module({
@@ -93,6 +94,7 @@ import { StoreChatModule } from './modules/store-chat/store-chat.module';
     AccountDeletionModule,
     StoreChatModule,
     TrialRequestsModule,
+    PlatformModule,
   ],
 })
 export class AppModule {}

@@ -3,6 +3,12 @@ import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateCol
 export enum UserRole {
   ADMIN = 'admin',
   EMPLOYEE = 'employee',
+  /**
+   * Tael Bot platform operator. Belongs to no organization and signs in only to the platform console
+   * (/platform): its token is refused by every tenant route, so it never sees a tenant's conversations,
+   * customers, channels or webhooks. Created with scripts/super-admin/seed.js, never through the API.
+   */
+  SUPER_ADMIN = 'super_admin',
 }
 
 @Entity('users')

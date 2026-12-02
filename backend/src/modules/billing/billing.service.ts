@@ -386,6 +386,69 @@ export class BillingService implements OnModuleInit {
     return this.subscriptionRepo.save(subscription);
   }
 
+  // ---------- Platform console (super admin) ----------
+
+  /** Plans as the platform console lists them: no prices per tenant, nothing about payments. */
+  async platformPlans() {
+    const plans = await this.planRepo.find({ where: { isActive: true }, order: { sortOrder: 'ASC', createdAt: 'ASC' } });
+    return plans.map((plan) => ({
+      id: plan.id, code: plan.code, nameAr: plan.nameAr, monthlyPriceMinor: plan.monthlyPriceMinor,
+      currency: plan.currency, trialDays: plan.trialDays, limits: plan.limits, features: plan.features,
+    }));
+  }
+
+  /** Each organization's plan and status, keyed by organization id (only what the console shows). */
+  async platformSubscriptions() {
+    const subscriptions = await this.subscriptionRepo.find({ relations: ['plan'] });
+    return new Map(subscriptions.map((subscription) => [subscription.organizationId, {
+      planId: subscription.planId,
+      planCode: subscription.plan?.code || null,
+      planName: subscription.plan?.nameAr || null,
+      status: subscription.status,
+      trialEndsAt: subscription.trialEndsAt,
+      currentPeriodEnd: subscription.currentPeriodEnd,
+    }]));
+  }
+
+  /**
+   * Puts an organization on a plan from the platform console.
+   * trialing: free for `trialDays`, then the subscription lapses (no auto-renewal, no card charged) until
+   * someone subscribes or the console extends it. active: a manual month, not auto-renewed. suspended: stops it now.
+   */
+  async platformSetSubscription(organizationId: string, input: { planId: string; status: 'trialing' | 'active' | 'suspended'; days?: number }) {
+    const organization = await this.organizationRepo.findOne({ where: { id: organizationId } });
+    if (!organization) throw new NotFoundException('المنظمة غير موجودة');
+    const plan = await this.planRepo.findOne({ where: { id: input.planId } });
+    if (!plan) throw new NotFoundException('الباقة غير موجودة');
+    await this.ensureWallet(organizationId);
+
+    const now = new Date();
+    const days = Math.min(Math.max(Math.round(Number(input.days) || 0), 1), 365);
+    const subscription = await this.subscriptionRepo.findOne({ where: { organizationId } }) ?? this.subscriptionRepo.create({ organizationId });
+    subscription.planId = plan.id;
+    subscription.currentPeriodStart = now;
+    subscription.graceEndsAt = null;
+    subscription.cancelAtPeriodEnd = false;
+    subscription.autoRenew = false;
+    if (input.status === 'trialing') {
+      const end = new Date(now.getTime() + (input.days ? days : plan.trialDays || 14) * 86_400_000);
+      subscription.status = SubscriptionStatus.TRIALING;
+      subscription.trialEndsAt = end;
+      subscription.currentPeriodEnd = end;
+    } else if (input.status === 'active') {
+      subscription.status = SubscriptionStatus.ACTIVE;
+      subscription.trialEndsAt = null;
+      subscription.currentPeriodEnd = input.days ? new Date(now.getTime() + days * 86_400_000) : this.addMonths(now, 1);
+    } else {
+      subscription.status = SubscriptionStatus.SUSPENDED;
+      subscription.trialEndsAt = null;
+      subscription.currentPeriodEnd = subscription.currentPeriodEnd || now;
+    }
+    if (!subscription.currentPeriodStart) subscription.currentPeriodStart = now;
+    await this.subscriptionRepo.save(subscription);
+    return (await this.platformSubscriptions()).get(organizationId);
+  }
+
   async adminPricingRules() {
     return this.pricingRepo.find({ order: { usageType: 'ASC' } });
   }

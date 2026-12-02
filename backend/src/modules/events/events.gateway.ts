@@ -3,6 +3,7 @@ import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { UnauthorizedException, Logger } from '@nestjs/common';
 import { OrganizationsService } from '../organizations/organizations.service';
+import { isTenantSession } from '../auth/platform-scope';
 
 @WebSocketGateway({
   cors: {
@@ -36,6 +37,8 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       const payload = this.jwtService.verify(token);
+      // Tenant rooms only: a half-finished login or a platform (super admin) session joins none of them.
+      if (!isTenantSession(payload)) throw new UnauthorizedException();
       client.data.user = payload;
       
       // Personal room is kept for user-specific notifications.

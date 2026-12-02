@@ -24,14 +24,23 @@ import AccountDeletionAdminPage from './pages/AccountDeletionAdminPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import StoreChatsPage from './pages/StoreChatsPage';
 import TrialRequestsPage from './pages/TrialRequestsPage';
+import PlatformConsolePage from './pages/PlatformConsolePage';
+import { isPlatformSession } from './lib/platform-session';
 import { ToastProvider } from './components/Toast';
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 
-// Simple Guard Component
+// Simple Guard Component. The platform (super admin) session has no tenant dashboard: it goes to the console.
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const isAuthenticated = !!localStorage.getItem('access_token');
-  return isAuthenticated ? <>{children}</> : <Navigate to="/login" />;
+  if (!isAuthenticated) return <Navigate to="/login" />;
+  if (isPlatformSession()) return <Navigate to="/platform" replace />;
+  return <>{children}</>;
+};
+
+const PlatformRoute = ({ children }: { children: React.ReactNode }) => {
+  if (!localStorage.getItem('access_token') || !isPlatformSession()) return <Navigate to="/login" replace />;
+  return <>{children}</>;
 };
 
 const SITE_URL = 'https://taelbot.com';
@@ -75,6 +84,9 @@ function App() {
           <Route path="/terms-of-service" element={<TermsPage />} />
           <Route path="/account-deletion" element={<AccountDeletionPage />} />
           <Route path="/data-deletion" element={<AccountDeletionPage />} />
+
+          {/* Platform console (super admin only) */}
+          <Route path="/platform" element={<PlatformRoute><PlatformConsolePage /></PlatformRoute>} />
 
           {/* Protected Dashboard Routes */}
           <Route
