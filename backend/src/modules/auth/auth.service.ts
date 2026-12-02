@@ -9,6 +9,8 @@ import { memberRoleOf } from '../organizations/roles';
 import { User } from '../users/entities/user.entity';
 import { SmsService } from './sms.service';
 import { LoginOtpStore, maskPhone, OTP_RESEND_SECONDS, OTP_TTL_MINUTES } from './login-otp';
+import { MetaWhatsAppService } from '../meta-whatsapp/meta-whatsapp.service';
+import type { LoginCodeChannel } from './dto/auth.dto';
 
 /** Marks the short-lived token that only lets a support employee finish signing in. */
 export const LOGIN_OTP_PURPOSE = 'login-otp';
@@ -21,6 +23,7 @@ export class AuthService {
     private readonly organizationsService: OrganizationsService,
     private readonly storesService: StoresService,
     private readonly smsService: SmsService,
+    private readonly metaWhatsApp: MetaWhatsAppService,
   ) {}
 
   private readonly otp = new LoginOtpStore();
@@ -80,12 +83,13 @@ export class AuthService {
     if (!user.phoneNumber) {
       throw new ForbiddenException('لا يوجد رقم جوال مسجّل لحسابك لإرسال رمز التحقق. اطلب من مدير الفريق إضافته من صفحة «الفريق».');
     }
-    await this.sendCode(user.id, user.phoneNumber);
+    await this.sendCode(user.id, user.phoneNumber, 'sms', organization.id);
     return {
       otpRequired: true,
       challenge: this.jwtService.sign({ sub: user.id, purpose: LOGIN_OTP_PURPOSE }, { expiresIn: `${OTP_TTL_MINUTES * 2}m` }),
       phone: maskPhone(user.phoneNumber),
       resendIn: OTP_RESEND_SECONDS,
+      channel: 'sms' as LoginCodeChannel,
     };
   }
 
@@ -99,18 +103,21 @@ export class AuthService {
     return this.session(user, organization);
   }
 
-  async resendLoginCode(challenge: string) {
+  async resendLoginCode(challenge: string, channel: LoginCodeChannel = 'sms') {
     const user = await this.challengeUser(challenge);
     if (!user.phoneNumber) throw new ForbiddenException('لا يوجد رقم جوال مسجّل لحسابك.');
-    await this.sendCode(user.id, user.phoneNumber);
-    return { phone: maskPhone(user.phoneNumber), resendIn: OTP_RESEND_SECONDS };
+    const { organization } = await this.organizationsService.getMembership(user.id);
+    await this.sendCode(user.id, user.phoneNumber, channel, organization.id);
+    return { phone: maskPhone(user.phoneNumber), resendIn: OTP_RESEND_SECONDS, channel };
   }
 
-  private async sendCode(userId: string, phoneNumber: string) {
+  /** A new code by SMS or by WhatsApp (the organization's connected number); either replaces the previous code. */
+  private async sendCode(userId: string, phoneNumber: string, channel: LoginCodeChannel, organizationId: string) {
     const wait = this.otp.waitSeconds(userId);
     if (wait > 0) throw new HttpException(`انتظر ${wait} ثانية قبل طلب رمز جديد.`, HttpStatus.TOO_MANY_REQUESTS);
     const code = this.otp.issue(userId);
-    await this.smsService.send(phoneNumber, `رمز الدخول إلى تيل بوت: ${code}\nصالح لمدة ${OTP_TTL_MINUTES} دقائق. لا تشاركه مع أحد.`);
+    if (channel === 'whatsapp') await this.metaWhatsApp.sendLoginOtp(organizationId, phoneNumber, code);
+    else await this.smsService.send(phoneNumber, `رمز الدخول إلى تيل بوت: ${code}\nصالح لمدة ${OTP_TTL_MINUTES} دقائق. لا تشاركه مع أحد.`);
   }
 
   private async challengeUser(challenge: string) {

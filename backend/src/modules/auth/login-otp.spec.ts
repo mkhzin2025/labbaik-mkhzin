@@ -29,11 +29,11 @@ describe('LoginOtpStore', () => {
     expect(otp.verify('u', code)).toBe('expired');
   });
 
-  it('waits a minute between sends', () => {
+  it('waits 30 seconds between sends', () => {
     const otp = store();
     otp.issue('u');
-    expect(otp.waitSeconds('u')).toBe(60);
-    now += 60_000;
+    expect(otp.waitSeconds('u')).toBe(30);
+    now += 30_000;
     expect(otp.waitSeconds('u')).toBe(0);
   });
 

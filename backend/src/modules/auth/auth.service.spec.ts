@@ -7,6 +7,7 @@ import { StoresService } from '../stores/stores.service';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { SmsService } from './sms.service';
+import { MetaWhatsAppService } from '../meta-whatsapp/meta-whatsapp.service';
 
 jest.mock('bcrypt', () => ({
   compare: jest.fn(),
@@ -42,6 +43,7 @@ describe('AuthService', () => {
   };
   const mockStoresService = { createBranch: jest.fn() };
   const mockSmsService = { send: jest.fn() };
+  const mockMetaWhatsApp = { sendLoginOtp: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -54,6 +56,7 @@ describe('AuthService', () => {
         { provide: OrganizationsService, useValue: mockOrganizationsService },
         { provide: StoresService, useValue: mockStoresService },
         { provide: SmsService, useValue: mockSmsService },
+        { provide: MetaWhatsAppService, useValue: mockMetaWhatsApp },
       ],
     }).compile();
 
@@ -123,6 +126,28 @@ describe('AuthService', () => {
     it('rejects a normal session token as a challenge', async () => {
       (mockJwtService as any).verify = jest.fn(() => ({ sub: '1', email: 'x' }));
       await expect(service.verifyLoginCode('session-token', '123456')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('resends by WhatsApp after 30 seconds, and the new code replaces the texted one', async () => {
+      const start = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+      try {
+        await service.login({ email: 'test@labbaik.ai', password: 'password' });
+        const smsCode = (mockSmsService.send.mock.calls[0][1] as string).match(/\d{6}/)![0];
+        (mockJwtService as any).verify = jest.fn(() => ({ sub: '1', purpose: 'login-otp' }));
+        (mockUsersService as any).findById = jest.fn(async () => supportUser);
+
+        await expect(service.resendLoginCode('challenge', 'whatsapp')).rejects.toThrow('انتظر 30 ثانية');
+        clock.mockReturnValue(start + 30_000);
+        await expect(service.resendLoginCode('challenge', 'whatsapp')).resolves.toMatchObject({ channel: 'whatsapp', resendIn: 30 });
+        expect(mockMetaWhatsApp.sendLoginOtp).toHaveBeenCalledWith('org-1', '966501234567', expect.stringMatching(/^\d{6}$/));
+
+        const waCode = mockMetaWhatsApp.sendLoginOtp.mock.calls[0][2] as string;
+        if (waCode !== smsCode) await expect(service.verifyLoginCode('challenge', smsCode)).rejects.toThrow('رمز التحقق غير صحيح.');
+        await expect(service.verifyLoginCode('challenge', waCode)).resolves.toHaveProperty('token', 'mockToken');
+      } finally {
+        clock.mockRestore();
+      }
     });
   });
 });

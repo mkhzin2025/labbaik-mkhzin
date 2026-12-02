@@ -43,8 +43,8 @@ export class AuthController {
 
   @Post('login/resend')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Send a new SMS login code', description: 'Allowed once a minute.' })
+  @ApiOperation({ summary: 'Send a new login code by SMS or WhatsApp', description: 'Allowed every 30 seconds. channel: sms (default) or whatsapp (the organization\'s connected number, template META_WHATSAPP_OTP_TEMPLATE).' })
   async resendLoginCode(@Body() dto: ResendLoginCodeDto) {
-    return this.authService.resendLoginCode(dto.challenge);
+    return this.authService.resendLoginCode(dto.challenge, dto.channel);
   }
 }

@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { examples } from '../../../common/swagger/api-examples';
 
@@ -59,9 +59,17 @@ export class VerifyLoginCodeDto {
   code: string;
 }
 
+export const LOGIN_CODE_CHANNELS = ['sms', 'whatsapp'] as const;
+export type LoginCodeChannel = (typeof LOGIN_CODE_CHANNELS)[number];
+
 export class ResendLoginCodeDto {
   @ApiProperty({ description: 'The challenge returned by POST /auth/login when otpRequired is true.' })
   @IsString()
   @IsNotEmpty()
   challenge: string;
+
+  @ApiProperty({ enum: LOGIN_CODE_CHANNELS, required: false, default: 'sms', description: 'Where to send the new code.' })
+  @IsOptional()
+  @IsIn(LOGIN_CODE_CHANNELS)
+  channel?: LoginCodeChannel;
 }

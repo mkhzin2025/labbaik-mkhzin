@@ -9,12 +9,14 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { SmsService } from './sms.service';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { StoresModule } from '../stores/stores.module';
+import { MetaWhatsAppModule } from '../meta-whatsapp/meta-whatsapp.module';
 
 @Module({
   imports: [
     UsersModule,
     OrganizationsModule,
     StoresModule,
+    MetaWhatsAppModule,
     PassportModule,
     ConfigModule,
     JwtModule.registerAsync({

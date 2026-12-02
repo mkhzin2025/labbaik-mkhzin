@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/client';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, Sun, Moon, ArrowRight, MessageSquareText } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Sun, Moon, ArrowRight, MessageSquareText, Loader2 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa';
 import LogoImage from '../assets/logos/tael-bot-glyph-white.svg';
 import LogoAltImage from '../assets/logos/tael-bot-glyph-purple.svg';
 import BackgroundImage from '../assets/login-bg.webp';
@@ -9,6 +10,8 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Alert } from '../components/ui/Alert';
 import { useTheme } from '../context/ThemeContext';
+
+type CodeChannel = 'sms' | 'whatsapp';
 
 export default function LoginPage() {
   const { theme, toggleTheme } = useTheme();
@@ -18,10 +21,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  // Support staff confirm each sign-in with a code texted to their mobile.
-  const [otp, setOtp] = useState<{ challenge: string; phone: string } | null>(null);
+  // Support staff confirm each sign-in with a code sent to their mobile: SMS first, then SMS or WhatsApp on resend.
+  const [otp, setOtp] = useState<{ challenge: string; phone: string; channel: CodeChannel } | null>(null);
   const [code, setCode] = useState('');
   const [resendIn, setResendIn] = useState(0);
+  const [resending, setResending] = useState<CodeChannel | null>(null);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -53,9 +57,9 @@ export default function LoginPage() {
     try {
       const { data } = await api.post('/auth/login', { email, password });
       if (data.otpRequired) {
-        setOtp({ challenge: data.challenge, phone: data.phone });
+        setOtp({ challenge: data.challenge, phone: data.phone, channel: data.channel === 'whatsapp' ? 'whatsapp' : 'sms' });
         setCode('');
-        setResendIn(data.resendIn || 60);
+        setResendIn(data.resendIn || 30);
         return;
       }
       finish(data);
@@ -82,15 +86,19 @@ export default function LoginPage() {
     }
   };
 
-  const handleResend = async () => {
-    if (!otp || resendIn > 0) return;
+  const handleResend = async (channel: CodeChannel) => {
+    if (!otp || resendIn > 0 || resending) return;
     setError('');
+    setResending(channel);
     try {
-      const { data } = await api.post('/auth/login/resend', { challenge: otp.challenge });
-      setResendIn(data.resendIn || 60);
+      const { data } = await api.post('/auth/login/resend', { challenge: otp.challenge, channel });
+      setOtp({ ...otp, phone: data.phone || otp.phone, channel });
+      setResendIn(data.resendIn || 30);
       setCode('');
     } catch (err: unknown) {
       setError(serverMessage(err));
+    } finally {
+      setResending(null);
     }
   };
 
@@ -180,9 +188,11 @@ export default function LoginPage() {
                 </Alert>
               )}
               <div className="flex items-start gap-3 rounded-xl bg-labbaik-blue/5 p-4">
-                <MessageSquareText className="mt-0.5 h-5 w-5 shrink-0 text-labbaik-blue dark:text-purple-200" />
+                {otp.channel === 'whatsapp'
+                  ? <FaWhatsapp className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  : <MessageSquareText className="mt-0.5 h-5 w-5 shrink-0 text-labbaik-blue dark:text-purple-200" />}
                 <p className="text-sm leading-relaxed text-neutral-800 dark:text-neutral-100">
-                  أرسلنا رمز تحقق من 6 أرقام إلى جوالك <span dir="ltr" className="font-bold">{otp.phone}</span>
+                  أرسلنا رمز تحقق من 6 أرقام {otp.channel === 'whatsapp' ? 'عبر واتساب' : 'برسالة نصية'} إلى جوالك <span dir="ltr" className="font-bold">{otp.phone}</span>
                 </p>
               </div>
               <label className="block space-y-1.5">
@@ -206,18 +216,42 @@ export default function LoginPage() {
               <Button type="submit" variant="primary" size="lg" isFullWidth isLoading={loading} loadingText="جاري التحقق..." disabled={code.length !== 6}>
                 تأكيد الدخول
               </Button>
-              <div className="flex items-center justify-between text-sm">
-                <button type="button" onClick={backToPassword} className="font-semibold text-labbaik-text-muted hover:text-neutral-900 dark:hover:text-white cursor-pointer">
-                  رجوع
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleResend()}
-                  disabled={resendIn > 0 || loading}
-                  className="font-semibold text-labbaik-blue dark:text-purple-200 hover:underline disabled:no-underline disabled:text-labbaik-text-muted disabled:cursor-default cursor-pointer"
-                >
-                  {resendIn > 0 ? `إعادة الإرسال بعد ${resendIn} ث` : 'إعادة إرسال الرمز'}
-                </button>
+              {/* After the wait, a new code by SMS or by WhatsApp; the new code replaces the old one. */}
+              <div className="space-y-2.5 border-t border-labbaik-border pt-4">
+                {resendIn > 0 ? (
+                  <p className="text-center text-sm text-labbaik-text-muted" aria-live="polite">
+                    لم يصلك الرمز؟ يمكنك طلب رمز جديد بعد <span className="font-bold tabular-nums text-neutral-900 dark:text-white">{resendIn}</span> ث
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-center text-sm font-semibold text-neutral-800 dark:text-neutral-100">لم يصلك الرمز؟ أعد إرساله عبر</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleResend('sms')}
+                        disabled={loading || Boolean(resending)}
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-labbaik-border text-sm font-bold text-neutral-800 dark:text-neutral-100 hover:border-labbaik-blue/40 hover:text-labbaik-blue dark:hover:text-purple-200 disabled:opacity-50 disabled:cursor-default cursor-pointer"
+                      >
+                        {resending === 'sms' ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquareText className="h-4 w-4" />}
+                        رسالة نصية
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleResend('whatsapp')}
+                        disabled={loading || Boolean(resending)}
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-500/10 text-sm font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/15 disabled:opacity-50 disabled:cursor-default cursor-pointer"
+                      >
+                        {resending === 'whatsapp' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FaWhatsapp className="h-4 w-4" />}
+                        واتساب
+                      </button>
+                    </div>
+                  </>
+                )}
+                <div className="text-center">
+                  <button type="button" onClick={backToPassword} className="text-sm font-semibold text-labbaik-text-muted hover:text-neutral-900 dark:hover:text-white cursor-pointer">
+                    رجوع لتسجيل الدخول
+                  </button>
+                </div>
               </div>
             </form>
           ) : (

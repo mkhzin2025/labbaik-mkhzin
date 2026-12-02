@@ -1,7 +1,7 @@
 import { createHash, randomInt, timingSafeEqual } from 'crypto';
 
 export const OTP_TTL_MINUTES = 5;
-export const OTP_RESEND_SECONDS = 60;
+export const OTP_RESEND_SECONDS = 30;
 const MAX_ATTEMPTS = 5;
 const MAX_SENDS = 5;
 
@@ -22,7 +22,7 @@ const digest = (code: string) => createHash('sha256').update(code).digest();
 export class LoginOtpStore {
   private readonly pending = new Map<string, Pending>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(private readonly now: () => number = () => Date.now()) {}
 
   /** Seconds until another code may be sent to this user, 0 when it can be sent now. */
   waitSeconds(userId: string) {

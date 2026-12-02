@@ -1,5 +1,5 @@
 import { normalizePhoneNumber } from '../../common/utils/phone.util';
-import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -483,6 +483,64 @@ export class MetaWhatsAppService implements OnModuleInit {
 
   private headerMediaRoot() {
     return join(this.configService.get<string>('UPLOADS_DIR') || join(process.cwd(), 'uploads'), 'whatsapp-campaigns');
+  }
+
+  /**
+   * A sign-in code over WhatsApp with the authentication template (META_WHATSAPP_OTP_TEMPLATE, default
+   * mkhzin_login_otp, in WHATSAPP_LANGUAGE), sent from the organization's own connected number.
+   * The template has one body variable (the code) and a copy-code button that carries the code too.
+   * Not recorded in the inbox and not charged to the wallet: it is the platform's own security message.
+   */
+  async sendLoginOtp(organizationId: string, phone: string, code: string) {
+    const name = (this.configService.get<string>('META_WHATSAPP_OTP_TEMPLATE') || 'mkhzin_login_otp').trim();
+    const language = (this.configService.get<string>('WHATSAPP_LANGUAGE') || 'ar').trim();
+    const to = this.normalizePhone(phone);
+    if (!to) throw new BadRequestException('رقم الجوال غير صالح.');
+
+    const { connection, template } = await this.loginOtpSender(organizationId, name, language);
+    if (!connection) throw new ServiceUnavailableException('واتساب غير مربوط لهذه المنشأة. استخدم الرسالة النصية.');
+
+    // A synced template tells whether it has the copy-code button; unsynced, assume the standard authentication layout.
+    const hasButton = !template || (template.components || []).some((c: any) =>
+      String(c?.type).toUpperCase() === 'BUTTONS' && (c.buttons || []).some((b: any) => ['URL', 'OTP', 'COPY_CODE'].includes(String(b?.type).toUpperCase())));
+    const components: any[] = [{ type: 'body', parameters: [{ type: 'text', text: code }] }];
+    if (hasButton) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] });
+
+    const secretConnection = await this.cachedConnection(connection.id);
+    const accessToken = this.credentialEncryption.decryptSecret(secretConnection.accessToken)!;
+    try {
+      await axios.post(
+        `https://graph.facebook.com/${this.getGraphVersion()}/${connection.phoneNumberId}/messages`,
+        {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to,
+          type: 'template',
+          template: { name, language: { code: template?.language || language }, components },
+        },
+        { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, timeout: 20000 },
+      );
+    } catch (error) {
+      this.logger.error(`Login code over WhatsApp to ${to} failed: ${this.metaErrorMessage(error)}`);
+      throw new ServiceUnavailableException('تعذر إرسال الرمز عبر واتساب. جرّب الرسالة النصية.');
+    }
+  }
+
+  /** The organization's number that has the template approved; else its organization-wide number; else any of its numbers. */
+  private async loginOtpSender(organizationId: string, name: string, language: string) {
+    const templates = await this.templateRepository.createQueryBuilder('template')
+      .innerJoinAndSelect('template.connection', 'connection')
+      .where('connection.organizationId = :organizationId', { organizationId })
+      .andWhere('template.name = :name', { name })
+      .getMany();
+    const approved = (t: WhatsAppTemplate) => String(t.status || '').toUpperCase() === 'APPROVED';
+    const sameLanguage = (t: WhatsAppTemplate) => t.language === language || t.language.split('_')[0] === language;
+    const template = templates.find((t) => approved(t) && sameLanguage(t)) || templates.find(approved) || null;
+    if (template) return { connection: template.connection, template };
+
+    const connections = await this.connectionRepository.find({ where: { organizationId }, order: { createdAt: 'ASC' } as any });
+    const connection = connections.find((c) => c.scope === MetaConnectionScope.ORGANIZATION) || connections[0] || null;
+    return { connection, template: null };
   }
 
   async findTemplateWithConnection(templateId: string) {
