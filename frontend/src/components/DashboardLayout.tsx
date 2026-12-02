@@ -18,6 +18,7 @@ import {
   GitBranch,
   Moon,
   PackageSearch,
+  ReceiptText,
   Sun,
   MessageSquareText,
   WalletCards,
@@ -44,6 +45,7 @@ import type { UnfinishedConversation } from '../lib/unfinished';
 import { STORE_CHAT_CHANGED, storeChatApi } from '../lib/store-chat';
 import { TRIAL_REQUESTS_CHANGED, trialRequestsApi } from '../lib/trial-requests';
 import ProductSearchDialog from './ProductSearchDialog';
+import OrderSearchDialog from './store-chat/OrderSearchDialog';
 
 interface NavItem {
   icon: React.ReactNode;
@@ -165,6 +167,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [productSearchEnabled, setProductSearchEnabled] = useState(false);
   const [productSearchOpen, setProductSearchOpen] = useState(false);
   const closeProductSearch = useCallback(() => setProductSearchOpen(false), []);
+  const [orderSearchOpen, setOrderSearchOpen] = useState(false);
+  const closeOrderSearch = useCallback(() => setOrderSearchOpen(false), []);
   useEffect(() => {
     storeChatApi.status()
       .then((s) => { setStoreChatEnabled(s.enabled); setProductSearchEnabled(s.productSearch); })
@@ -421,6 +425,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2">
+            {storeChatEnabled && (
+              <button
+                type="button"
+                onClick={() => setOrderSearchOpen(true)}
+                className={iconButton}
+                aria-label="البحث عن طلب"
+                title="البحث عن طلب برقمه"
+              >
+                <ReceiptText size={18} />
+              </button>
+            )}
             {productSearchEnabled && (
               <button
                 type="button"
@@ -491,6 +506,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
       {productSearchEnabled && <ProductSearchDialog open={productSearchOpen} onClose={closeProductSearch} />}
+      {storeChatEnabled && <OrderSearchDialog open={orderSearchOpen} onClose={closeOrderSearch} />}
       {unfinished && (
         <UnfinishedConversationsDialog items={unfinished} onChange={setUnfinished} onClose={() => setUnfinished(null)} onSignOut={signOut} />
       )}

@@ -57,6 +57,7 @@ import { formatNumber, toEnglishDigits } from '@/lib/utils';
 import { CountUp } from '@/components/ui';
 import { createSyncScheduler, type SyncScheduler } from '@/lib/sync-scheduler';
 import Composer from '../components/conversations/Composer';
+import AppCustomerButton from '../components/store-chat/AppCustomerButton';
 import { currentUser } from '../lib/team';
 import { readCachedAccess } from '../lib/access';
 
@@ -1709,6 +1710,7 @@ export default function ConversationsPage() {
                     <span className="hidden sm:inline">{selectedChat.agentId ? `يتابعها ${selectedChat.agentName || 'عضو آخر'} · استلام` : 'استلام المحادثة'}</span>
                   </button>
                 )}
+                {selectedChat.platform === 'whatsapp' && <AppCustomerButton phone={selectedChat.customerPhone} />}
                 <StatusMenu status={normalizeStatus(selectedChat, now)} snoozedUntil={selectedChat.snoozedUntil} busy={statusBusy} onChange={(next, until) => void changeStatus(next, until)} />
                 <button
                   type="button"

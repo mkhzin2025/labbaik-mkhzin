@@ -10,6 +10,40 @@ export interface StoreBranch {
   baseUrl: string;
 }
 
+export interface StoreCustomerMatch {
+  customerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: string;
+  ordersCount: number;
+  totalSpent: number;
+  lastOrder: { id: string; orderNumber: string; status: string; grandTotal: number; createdAt: string } | null;
+}
+
+/** One branch's answer: its matches, or that it could not be reached (so "not found" is never a guess). */
+export interface CustomerLookupBranch {
+  key: string;
+  label: string;
+  ok: boolean;
+  customers: Array<StoreCustomerMatch & { adminUrl: string }>;
+}
+
+/** An order as the store sends it; the shipment is the same summary as /customer-shipments. */
+export interface StoreOrderMatch {
+  orderId: string;
+  orderNumber: string;
+  [field: string]: unknown;
+}
+
+export interface OrderLookupBranch {
+  key: string;
+  label: string;
+  ok: boolean;
+  orders: Array<StoreOrderMatch & { adminUrl: string }>;
+}
+
 export interface NeedsReplyCount { total: number; branches: Record<string, number> }
 
 /** Shared by every viewer for this long, so many open sidebars cost one round of store calls. */
@@ -57,6 +91,51 @@ export class StoreChatService {
     const found = key ? list.find((b) => b.key === key) : list[0];
     if (!found) throw new HttpException('الفرع غير موجود', 400);
     return found;
+  }
+
+  /** The store admin dashboard (one site for every branch; ?branch= picks the backend). */
+  get adminUrl() {
+    return (this.config.get<string>('MKHZIN_STORE_ADMIN_URL') || 'https://admin.mkhzin-store.com').trim().replace(/\/+$/, '');
+  }
+
+  /** The customer's page in the store admin dashboard, opened on the right branch. */
+  customerAdminUrl(branchKey: string, customerId: string) {
+    return `${this.adminUrl}/cashback/${encodeURIComponent(customerId)}?branch=${encodeURIComponent(branchKey)}`;
+  }
+
+  /** The order's page in the store admin dashboard, opened on the right branch. */
+  orderAdminUrl(branchKey: string, orderId: string) {
+    return `${this.adminUrl}/orders/${encodeURIComponent(orderId)}?branch=${encodeURIComponent(branchKey)}`;
+  }
+
+  /** An order number asked of every branch at once (order numbers are unique per branch, not across them). */
+  async lookupOrder(orderNumber: string): Promise<OrderLookupBranch[]> {
+    return Promise.all(this.branches.map(async (branch) => {
+      try {
+        const list = await this.request<StoreOrderMatch[]>(branch.key, 'GET', '/order-lookup', { params: { orderNumber } });
+        const orders = (Array.isArray(list) ? list : [])
+          .filter((o) => o && UUID.test(String(o.orderId)))
+          .map((o) => ({ ...o, adminUrl: this.orderAdminUrl(branch.key, o.orderId) }));
+        return { key: branch.key, label: branch.label, ok: true, orders };
+      } catch {
+        return { key: branch.key, label: branch.label, ok: false, orders: [] };
+      }
+    }));
+  }
+
+  /** The app account(s) behind a phone number, asked of every branch at once. */
+  async lookupCustomer(phone: string): Promise<CustomerLookupBranch[]> {
+    return Promise.all(this.branches.map(async (branch) => {
+      try {
+        const list = await this.request<StoreCustomerMatch[]>(branch.key, 'GET', '/customer-lookup', { params: { phone } });
+        const customers = (Array.isArray(list) ? list : [])
+          .filter((c) => c && UUID.test(String(c.customerId)))
+          .map((c) => ({ ...c, adminUrl: this.customerAdminUrl(branch.key, c.customerId) }));
+        return { key: branch.key, label: branch.label, ok: true, customers };
+      } catch {
+        return { key: branch.key, label: branch.label, ok: false, customers: [] };
+      }
+    }));
   }
 
   private get token() {

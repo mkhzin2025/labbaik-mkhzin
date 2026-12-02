@@ -153,6 +153,87 @@ export interface ProductUnit { productId: string; unitName: string; equivalent: 
 export interface Product { sku: string; name: string; categoryName: string | null; units: ProductUnit[] }
 export interface ProductPage { total: number; page: number; pageSize: number; totalPages: number; result: Product[] }
 
+/** The app account behind a phone number, in one branch. */
+export interface AppCustomer {
+  customerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: string;
+  ordersCount: number;
+  totalSpent: number;
+  lastOrder: { id: string; orderNumber: string; status: string; grandTotal: number; createdAt: string } | null;
+  /** The customer's page in the store admin dashboard, on this branch. */
+  adminUrl: string;
+}
+
+/** ok=false: the branch could not be asked, so "not found there" is unknown. */
+export interface AppCustomerBranch { key: string; label: string; ok: boolean; customers: AppCustomer[] }
+
+/** An order found by number, with its shipment summary (null before the store creates one). */
+export interface StoreOrder {
+  orderId: string;
+  orderNumber: string;
+  status: string;
+  currency: string;
+  subtotal: number;
+  discountTotal: number;
+  shippingTotal: number;
+  taxTotal: number;
+  grandTotal: number;
+  notes: string | null;
+  placedAt: string | null;
+  createdAt: string;
+  customer: { customerId: string; firstName: string | null; lastName: string | null; phone: string | null } | null;
+  payment: { provider: string | null; status: string; amount: number } | null;
+  items: Array<{ productName: string; sku: string; quantity: number; returnedQuantity: number; unitPrice: number; total: number }>;
+  shipment: StoreShipment | null;
+  /** The order's page in the store admin dashboard, on its branch. */
+  adminUrl: string;
+}
+
+export interface OrderLookupBranch { key: string; label: string; ok: boolean; orders: StoreOrder[] }
+
+export const ORDER_STATUS: Record<string, { label: string; cls: string }> = {
+  PENDING_PAYMENT: { label: 'بانتظار الدفع', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' },
+  PAYMENT_APPROVED: { label: 'تم الدفع', cls: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' },
+  PAYMENT_FAILED: { label: 'فشل الدفع', cls: 'bg-red-500/15 text-red-800 dark:text-red-300' },
+  PAYMENT_EXPIRED: { label: 'انتهت مهلة الدفع', cls: 'bg-red-500/15 text-red-800 dark:text-red-300' },
+  PAID: { label: 'مدفوع', cls: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' },
+  PROCESSING: { label: 'قيد المعالجة', cls: 'bg-sky-500/12 text-sky-800 dark:text-sky-300' },
+  READY: { label: 'جاهز', cls: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' },
+  SHIPPED: { label: 'تم الشحن', cls: 'bg-labbaik-blue/12 text-labbaik-blue dark:text-purple-200' },
+  DISPATCHED: { label: 'خرج للتوصيل', cls: 'bg-labbaik-blue/12 text-labbaik-blue dark:text-purple-200' },
+  DELIVERED: { label: 'تم التسليم', cls: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' },
+  COMPLETED: { label: 'مكتمل', cls: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' },
+  REFUNDED: { label: 'مسترد', cls: 'bg-labbaik-page text-labbaik-text-muted' },
+  CANCELLED: { label: 'ملغي', cls: 'bg-red-500/15 text-red-800 dark:text-red-300' },
+};
+
+export const PAYMENT_STATUS_AR: Record<string, string> = {
+  PENDING: 'معلّق',
+  APPROVED: 'مقبول',
+  AUTHORISED: 'مفوَّض',
+  AUTHORIZED: 'مفوَّض',
+  CAPTURED: 'مدفوع',
+  PARTIALLY_CAPTURED: 'مدفوع جزئياً',
+  FAILED: 'فشل',
+  EXPIRED: 'منتهي',
+  CANCELLED: 'ملغي',
+  REFUNDED: 'مسترد',
+};
+
+let statusPromise: Promise<StoreChatStatus> | null = null;
+/** Store chat status, asked once per page load (it only changes with server config). */
+export const cachedStoreChatStatus = () => {
+  statusPromise ??= storeChatApi.status().catch(() => {
+    statusPromise = null;
+    return { enabled: false, branches: [], productSearch: false };
+  });
+  return statusPromise;
+};
+
 /** Every call names the branch (store server) it goes to; the backend holds each branch's URL. */
 export const storeChatApi = {
   status: () =>
@@ -174,6 +255,10 @@ export const storeChatApi = {
     api.get<StoreChatMessagesPage>('/store-chat/messages', { params: { branch, customerId, cursor, limit: 30 } }).then((r) => r.data),
   send: (branch: string, customerId: string, content: string) =>
     api.post<StoreChatMessage>('/store-chat/messages', { branch, customerId, content }).then((r) => r.data),
+  customerLookup: (phone: string) =>
+    api.get<AppCustomerBranch[]>('/store-chat/customer-lookup', { params: { phone } }).then((r) => (Array.isArray(r.data) ? r.data : [])),
+  orderLookup: (orderNumber: string, signal?: AbortSignal) =>
+    api.get<OrderLookupBranch[]>('/store-chat/order-lookup', { params: { orderNumber }, signal }).then((r) => (Array.isArray(r.data) ? r.data : [])),
   shipments: (branch: string, customerId: string, page = 1) =>
     api.get<Paged<StoreShipment>>('/store-chat/customer-shipments', { params: { branch, customerId, page, pageSize: 10 } }).then((r) => r.data),
   returns: (branch: string, customerId: string, page = 1) =>
