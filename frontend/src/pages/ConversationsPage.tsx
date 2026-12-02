@@ -1654,11 +1654,12 @@ export default function ConversationsPage() {
       </div>
 
       {/* Chat pane */}
-      <div className={`${!showMobileList ? 'flex' : 'hidden'} lg:flex flex-1 min-w-0 flex-col bg-labbaik-chat`}>
+      <div className={`${!showMobileList ? 'flex' : 'hidden'} lg:flex flex-1 min-w-0 flex-col bg-labbaik-chat @container`}>
         {selectedChat ? (
           <>
-            <div className="min-h-16 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 border-b border-labbaik-border bg-labbaik-surface">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="min-h-16 px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-labbaik-border bg-labbaik-surface">
+              {/* The name and labels keep a usable width; the actions drop to their own line before squeezing them */}
+              <div className="flex items-center gap-3 min-w-0 flex-1 basis-64">
                 <button type="button" onClick={() => setShowMobileList(true)} aria-label="العودة إلى المحادثات" className="lg:hidden grid h-10 w-10 place-items-center rounded-lg text-labbaik-text-muted hover:text-neutral-900 dark:hover:text-white cursor-pointer"><ChevronRight size={22} /></button>
                 <CustomerAvatar name={selectedChat.customerName} seed={selectedChat.customerPhone} size={42} className="rounded-full" />
                 <div className="min-w-0 space-y-1">
@@ -1695,19 +1696,19 @@ export default function ConversationsPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 ms-auto">
                 {selectedChat.agentId === me ? (
                   <button type="button" onClick={() => void setAgent(false)} disabled={agentBusy} title="ترك المحادثة لأي عضو في الفريق"
                     className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border border-labbaik-blue/30 bg-labbaik-blue/10 text-xs font-black text-labbaik-blue dark:text-purple-200 hover:bg-labbaik-blue/15 disabled:opacity-50 cursor-pointer">
                     {agentBusy ? <Loader2 size={16} className="animate-spin" /> : <UserCheck size={16} />}
-                    <span className="hidden sm:inline">تتابعها أنت · ترك</span>
+                    <span className="hidden @5xl:inline">تتابعها أنت · ترك</span>
                   </button>
                 ) : (
                   <button type="button" onClick={() => void setAgent(true)} disabled={agentBusy}
                     title={selectedChat.agentId ? `يتابعها ${selectedChat.agentName || 'عضو آخر'}. استلمها لتتابعها أنت.` : 'استلم المحادثة ليعرف الفريق أنك تتابعها'}
                     className={`inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border text-xs font-black transition-colors disabled:opacity-50 cursor-pointer ${selectedChat.agentId ? 'border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300 hover:bg-sky-500/15' : 'border-labbaik-border text-neutral-700 dark:text-neutral-200 hover:border-labbaik-blue/40 hover:text-labbaik-blue'}`}>
                     {agentBusy ? <Loader2 size={16} className="animate-spin" /> : <UserRound size={16} />}
-                    <span className="hidden sm:inline">{selectedChat.agentId ? `يتابعها ${selectedChat.agentName || 'عضو آخر'} · استلام` : 'استلام المحادثة'}</span>
+                    <span className="hidden @5xl:inline">{selectedChat.agentId ? `يتابعها ${selectedChat.agentName || 'عضو آخر'} · استلام` : 'استلام المحادثة'}</span>
                   </button>
                 )}
                 {selectedChat.platform === 'whatsapp' && <AppCustomerButton phone={selectedChat.customerPhone} />}
@@ -1720,7 +1721,7 @@ export default function ConversationsPage() {
                   className={`inline-flex items-center gap-2 h-10 px-3 rounded-lg border text-xs font-black transition-colors cursor-pointer ${aiOn ? 'bg-labbaik-blue/10 border-labbaik-blue/30 text-labbaik-blue dark:text-purple-200' : 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'}`}
                 >
                   <span className={`h-2 w-2 rounded-full ${aiOn ? 'bg-labbaik-blue dark:bg-purple-300' : 'bg-red-500'}`} />
-                  <span className="hidden sm:inline">{aiOn ? 'الرد الآلي يعمل' : 'الرد الآلي متوقف'}</span>
+                  <span className="hidden @5xl:inline">{aiOn ? 'الرد الآلي يعمل' : 'الرد الآلي متوقف'}</span>
                 </button>
                 {selectedChat.platform === 'whatsapp' && (
                   <button
@@ -1732,7 +1733,7 @@ export default function ConversationsPage() {
                     className={`inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border text-xs font-black transition-colors cursor-pointer disabled:opacity-50 ${selectedChat.blockedAt ? 'bg-red-500 border-red-500 text-white hover:bg-red-600' : 'border-labbaik-border text-neutral-600 dark:text-neutral-300 hover:text-red-600 hover:border-red-500/40 hover:bg-red-500/10'}`}
                   >
                     {blockBusy ? <Loader2 size={16} className="animate-spin" /> : <Ban size={16} />}
-                    <span className="hidden sm:inline">{selectedChat.blockedAt ? 'محظور · إلغاء' : 'حظر'}</span>
+                    <span className="hidden @5xl:inline">{selectedChat.blockedAt ? 'محظور · إلغاء' : 'حظر'}</span>
                   </button>
                 )}
                 {selectedChat.customerId && (
