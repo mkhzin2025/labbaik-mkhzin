@@ -163,7 +163,7 @@ export default function PrivacyPolicyPage() {
                 لأي استفسارات بخصوص الخصوصية أو ممارسة حقوقك، يسعدنا تواصلك مع فريق الدعم الفني والخصوصية عبر البريد الإلكتروني:
               </p>
               <div className="font-mono text-sm font-bold text-labbaik-blue bg-neutral-100 dark:bg-white/5 p-3 rounded-xl inline-block" dir="ltr">
-                <a href="mailto:support@mkhzin.com">support@mkhzin.com</a>
+                <a href="mailto:support@taelbot.com">support@taelbot.com</a>
               </div>
             </Card>
           </div>
@@ -237,7 +237,7 @@ export default function PrivacyPolicyPage() {
                 Organizations may request complete data and account deletion at any time. For detailed deletion instructions and Meta Data Deletion callback requirements, please visit our <a href="/account-deletion" className="text-labbaik-blue underline font-bold">Account & Data Deletion page</a>.
               </p>
               <p>
-                For questions regarding this policy or data protection, please contact us at: <a href="mailto:support@mkhzin.com" className="text-labbaik-blue font-bold">support@mkhzin.com</a>.
+                For questions regarding this policy or data protection, please contact us at: <a href="mailto:support@taelbot.com" className="text-labbaik-blue font-bold">support@taelbot.com</a>.
               </p>
             </Card>
           </div>

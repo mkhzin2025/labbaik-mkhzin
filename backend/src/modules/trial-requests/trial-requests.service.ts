@@ -1,12 +1,8 @@
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { EventsGateway } from '../events/events.gateway';
 import { TRIAL_REQUEST_STATUSES, TrialRequest, TrialRequestStatus } from './trial-request.entity';
 
-/** The platform owner (شركة مخازن) sees the website's requests; override with TRIAL_REQUESTS_ORG_IDS. */
-const DEFAULT_OWNER_ORG_IDS = '035622f8-9605-4f7c-a04b-aa69c9aa3948';
 /** Requests one address may send per window, so the public form cannot be flooded. */
 const MAX_PER_WINDOW = 5;
 const WINDOW_MS = 60 * 60 * 1000;
@@ -22,21 +18,7 @@ export class TrialRequestsService {
 
   constructor(
     @InjectRepository(TrialRequest) private readonly requests: Repository<TrialRequest>,
-    private readonly config: ConfigService,
-    private readonly events: EventsGateway,
   ) {}
-
-  private get ownerOrgIds() {
-    return (this.config.get<string>('TRIAL_REQUESTS_ORG_IDS') || DEFAULT_OWNER_ORG_IDS).split(',').map((id) => id.trim()).filter(Boolean);
-  }
-
-  isOwner(organizationId?: string | null) {
-    return Boolean(organizationId && this.ownerOrgIds.includes(organizationId));
-  }
-
-  assertOwner(organizationId?: string | null) {
-    if (!this.isOwner(organizationId)) throw new ForbiddenException('غير متاح لهذه المنظمة');
-  }
 
   /** Saudi mobile numbers in any common form (05…, 5…, 9665…, +9665…) become 9665XXXXXXXX; others keep their digits. */
   static normalizePhone(raw: string) {
@@ -71,8 +53,8 @@ export class TrialRequestsService {
     if (text(input.website, 200)) return { ok: true };
     const data = TrialRequestsService.validate(input);
     if (ip && !this.allow(ip)) throw new HttpException('أرسلت عدة طلبات، حاول بعد قليل', HttpStatus.TOO_MANY_REQUESTS);
-    const saved = await this.requests.save(this.requests.create({ ...data, ip, status: 'new' }));
-    for (const orgId of this.ownerOrgIds) this.events.server?.to(`organization_${orgId}`).emit('trial_request', { id: saved.id });
+    // Read in the platform console (super admin), not in any tenant dashboard.
+    await this.requests.save(this.requests.create({ ...data, ip, status: 'new' }));
     return { ok: true };
   }
 

@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
 import { PlatformService } from './platform.service';
 import { CreateTenantDto, SetTenantSubscriptionDto } from './platform.dto';
+import { TrialRequestsService } from '../trial-requests/trial-requests.service';
 
 /**
  * Platform console for the Tael Bot super admin. Served under /organizations because the production proxy only
@@ -13,7 +14,7 @@ import { CreateTenantDto, SetTenantSubscriptionDto } from './platform.dto';
 @Controller('organizations/platform')
 @UseGuards(PlatformAuthGuard)
 export class PlatformController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(private readonly platform: PlatformService, private readonly trialRequests: TrialRequestsService) {}
 
   @Get('me')
   me(@Request() req: any) {
@@ -41,5 +42,23 @@ export class PlatformController {
   @ApiOperation({ summary: 'Start or extend a trial, activate, or suspend a tenant subscription' })
   setSubscription(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetTenantSubscriptionDto) {
     return this.platform.setSubscription(id, dto);
+  }
+
+  // ---------- Website trial / subscription requests ----------
+
+  @Get('requests/summary')
+  async requestsSummary() {
+    return { newCount: await this.trialRequests.newCount() };
+  }
+
+  @Get('requests')
+  @ApiOperation({ summary: 'Requests sent from the website "request a trial" form' })
+  requests(@Query('status') status?: string, @Query('page') page?: string) {
+    return this.trialRequests.list(status, Math.min(1000, Math.max(1, Math.trunc(Number(page) || 1))));
+  }
+
+  @Patch('requests/:id')
+  setRequestStatus(@Param('id', ParseUUIDPipe) id: string, @Body('status') status: unknown) {
+    return this.trialRequests.setStatus(id, status);
   }
 }

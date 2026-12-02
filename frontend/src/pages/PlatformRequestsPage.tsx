@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, ChevronLeft, ChevronRight, Inbox, MessageCircle, Phone } from 'lucide-react';
+import { Building2, ChevronLeft, ChevronRight, Inbox, MessageCircle, Phone, Plus } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { formatNumber } from '../lib/utils';
 import { TRIAL_REQUESTS_CHANGED, TRIAL_STATUS, trialRequestsApi } from '../lib/trial-requests';
 import type { TrialRequest, TrialRequestPage, TrialRequestStatus } from '../lib/trial-requests';
+import { CreateTenantModal } from '../components/platform/CreateTenantModal';
+import type { TenantPrefill } from '../components/platform/CreateTenantModal';
 
 type Filter = TrialRequestStatus | 'all';
 const FILTERS: [Filter, string][] = [['new', 'جديدة'], ['contacted', 'تم التواصل'], ['subscribed', 'اشتركوا'], ['closed', 'مغلقة'], ['all', 'الكل']];
@@ -18,14 +20,16 @@ const localPhone = (phone: string) => (/^9665\d{8}$/.test(phone) ? `0${phone.sli
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleString('ar-SA-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-/** Trial / subscription requests sent from the website form (شركة مخازن only). */
-export default function TrialRequestsPage() {
+/** Trial / subscription requests sent from the website form, in the platform console (super admin). */
+export default function PlatformRequestsPage() {
   const { showToast } = useToast();
   const [filter, setFilter] = useState<Filter>('new');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<TrialRequestPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // The request a tenant is being created from; marked «اشترك» once the tenant exists.
+  const [converting, setConverting] = useState<{ request: TrialRequest; prefill: TenantPrefill } | null>(null);
 
   const load = useCallback(async (status: Filter, pageNo: number) => {
     setLoading(true);
@@ -59,8 +63,11 @@ export default function TrialRequestsPage() {
     }
   };
 
+  const startTenant = (request: TrialRequest) =>
+    setConverting({ request, prefill: { organizationName: request.company, ownerFullName: request.name, ownerPhone: request.phone } });
+
   return (
-    <div className="max-w-5xl space-y-4 pb-10" dir="rtl">
+    <div className="max-w-5xl space-y-4 pb-10">
       <div>
         <h1 className="text-2xl font-black text-neutral-900 dark:text-white">طلبات الاشتراك</h1>
         <p className="mt-1 text-sm text-labbaik-text-muted">الطلبات التي تصل من نموذج «اطلب تجربة» في موقع تيل بوت.</p>
@@ -109,7 +116,16 @@ export default function TrialRequestsPage() {
                 </p>
                 {request.message && <p className="mt-2 rounded-lg bg-labbaik-page px-3 py-2 text-sm leading-relaxed text-neutral-800 dark:text-neutral-100">{request.message}</p>}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {request.status !== 'subscribed' && request.status !== 'closed' && (
+                  <button
+                    type="button"
+                    onClick={() => startTenant(request)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-labbaik-blue px-3 text-sm font-bold text-labbaik-on-accent hover:opacity-90 cursor-pointer"
+                  >
+                    <Plus size={15} /> إنشاء عميل
+                  </button>
+                )}
                 <a
                   href={`https://wa.me/${request.phone}`}
                   target="_blank"
@@ -144,6 +160,12 @@ export default function TrialRequestsPage() {
           </button>
         </div>
       )}
+      <CreateTenantModal
+        isOpen={!!converting}
+        prefill={converting?.prefill}
+        onClose={() => setConverting(null)}
+        onCreated={async () => { if (converting) await changeStatus(converting.request, 'subscribed'); }}
+      />
     </div>
   );
 }

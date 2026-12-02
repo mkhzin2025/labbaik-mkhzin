@@ -300,8 +300,8 @@ export default function AccountDeletionPage() {
 
             <div className="pt-2 text-neutral-500">
               {lang === 'ar'
-                ? 'لأي استفسار إضافي حول حالة طلبك، يرجى التواصل عبر البريد الإلكتروني: support@mkhzin.com مع ذكر البريد المستخدم في الطلب.'
-                : 'For status inquiries regarding your deletion request, contact us at support@mkhzin.com referencing your submitted email.'}
+                ? 'لأي استفسار إضافي حول حالة طلبك، يرجى التواصل عبر البريد الإلكتروني: support@taelbot.com مع ذكر البريد المستخدم في الطلب.'
+                : 'For status inquiries regarding your deletion request, contact us at support@taelbot.com referencing your submitted email.'}
             </div>
           </div>
         </Card>

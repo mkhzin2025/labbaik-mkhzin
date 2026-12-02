@@ -75,8 +75,8 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
             <Link to="/privacy" className="hover:text-labbaik-blue transition-colors">سياسة الخصوصية</Link>
             <Link to="/terms" className="hover:text-labbaik-blue transition-colors">شروط الخدمة</Link>
             <Link to="/account-deletion" className="hover:text-labbaik-blue transition-colors">حذف الحساب والبيانات</Link>
-            <a href="mailto:support@mkhzin.com" className="hover:text-labbaik-blue flex items-center gap-1 transition-colors">
-              <Mail size={13} /> support@mkhzin.com
+            <a href="mailto:support@taelbot.com" className="hover:text-labbaik-blue flex items-center gap-1 transition-colors">
+              <Mail size={13} /> support@taelbot.com
             </a>
           </div>
 

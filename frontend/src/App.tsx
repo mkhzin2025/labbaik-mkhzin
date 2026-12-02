@@ -23,8 +23,9 @@ import AccountDeletionPage from './pages/AccountDeletionPage';
 import AccountDeletionAdminPage from './pages/AccountDeletionAdminPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import StoreChatsPage from './pages/StoreChatsPage';
-import TrialRequestsPage from './pages/TrialRequestsPage';
 import PlatformConsolePage from './pages/PlatformConsolePage';
+import PlatformRequestsPage from './pages/PlatformRequestsPage';
+import PlatformLayout from './components/platform/PlatformLayout';
 import { isPlatformSession } from './lib/platform-session';
 import { ToastProvider } from './components/Toast';
 import { ThemeProvider } from './context/ThemeContext';
@@ -86,7 +87,20 @@ function App() {
           <Route path="/data-deletion" element={<AccountDeletionPage />} />
 
           {/* Platform console (super admin only) */}
-          <Route path="/platform" element={<PlatformRoute><PlatformConsolePage /></PlatformRoute>} />
+          <Route
+            path="/platform/*"
+            element={
+              <PlatformRoute>
+                <PlatformLayout>
+                  <Routes>
+                    <Route index element={<PlatformConsolePage />} />
+                    <Route path="requests" element={<PlatformRequestsPage />} />
+                    <Route path="*" element={<Navigate to="/platform" replace />} />
+                  </Routes>
+                </PlatformLayout>
+              </PlatformRoute>
+            }
+          />
 
           {/* Protected Dashboard Routes */}
           <Route
@@ -98,7 +112,6 @@ function App() {
                     <Route index element={<DashboardHome />} />
                     <Route path="conversations" element={<ConversationsPage />} />
                     <Route path="store-chats" element={<StoreChatsPage />} />
-                    <Route path="trial-requests" element={<TrialRequestsPage />} />
                     <Route path="customers" element={<CustomersPage />} />
                     <Route path="flows" element={<FlowsPage />} />
                     <Route path="flows/:id" element={<FlowEditorPage />} />

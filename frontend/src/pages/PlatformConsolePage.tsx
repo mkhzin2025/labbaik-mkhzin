@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Building2, CalendarClock, KeyRound, LogOut, MessagesSquare, Moon, Plus, RefreshCcw, Search, ShieldCheck, Sun, Users, Wand2,
-} from 'lucide-react';
+import { Building2, CalendarClock, MessagesSquare, Plus, RefreshCcw, Search, ShieldCheck, Users } from 'lucide-react';
 import api from '../api/client';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -10,9 +8,8 @@ import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { useToast } from '../components/Toast';
-import { useTheme } from '../context/ThemeContext';
-import { toEnglishDigits } from '../lib/utils';
-import { clearPlatformSession } from '../lib/platform-session';
+import { CreateTenantModal } from '../components/platform/CreateTenantModal';
+import { clearPlatformSession, platformErrorText as errorText, platformNum as num, platformStatusOf as statusOf } from '../lib/platform-session';
 
 type Stats = {
   members: number; branches: number; customers: number; conversations: number;
@@ -31,15 +28,8 @@ type Tenant = {
 type Overview = { generatedAt: string; totals: Stats & { tenants: number; trialing: number; active: number }; tenants: Tenant[] };
 type Plan = { id: string; code: string; nameAr: string; monthlyPriceMinor: number; currency: string; trialDays: number };
 
-const num = (value: number) => toEnglishDigits(Number(value || 0).toLocaleString('en-US'));
 const day = (value?: string | null) => (value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const daysLeft = (value?: string | null) => (value ? Math.ceil((new Date(value).getTime() - Date.now()) / 86_400_000) : null);
-type ApiError = { response?: { status?: number; data?: { message?: unknown } } };
-const statusOf = (error: unknown) => (error as ApiError)?.response?.status;
-const errorText = (error: unknown, fallback: string) => {
-  const message = (error as ApiError)?.response?.data?.message;
-  return Array.isArray(message) ? message.join('، ') : typeof message === 'string' ? message : fallback;
-};
 
 const STATUS: Record<string, { label: string; className: string }> = {
   trialing: { label: 'تجريبي', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
@@ -49,26 +39,15 @@ const STATUS: Record<string, { label: string; className: string }> = {
   suspended: { label: 'موقوف', className: 'bg-error-500/10 text-error-700 dark:text-error-300' },
 };
 
-const emptyTenant = { organizationName: '', branchName: '', ownerFullName: '', ownerEmail: '', ownerPassword: '', ownerPhone: '', planId: '', trialDays: '14' };
-
-function randomPassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = crypto.getRandomValues(new Uint32Array(14));
-  return Array.from(bytes, (value) => alphabet[value % alphabet.length]).join('');
-}
 
 export default function PlatformConsolePage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { theme, toggleTheme } = useTheme();
-  const [me, setMe] = useState<{ fullName: string; email: string } | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ ...emptyTenant });
-  const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
   const [editing, setEditing] = useState<Tenant | null>(null);
   const [subForm, setSubForm] = useState({ planId: '', status: 'trialing', days: '14' });
   const [busy, setBusy] = useState(false);
@@ -93,7 +72,6 @@ export default function PlatformConsolePage() {
   };
 
   useEffect(() => {
-    api.get('/organizations/platform/me').then(({ data }) => setMe(data)).catch(() => logout());
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -109,35 +87,6 @@ export default function PlatformConsolePage() {
     value: plan.id,
     label: `${plan.nameAr} — ${plan.monthlyPriceMinor ? `${num(plan.monthlyPriceMinor / 100)} ${plan.currency}/شهر` : 'مجانية'}`,
   }));
-
-  const openCreate = () => {
-    setForm({ ...emptyTenant, ownerPassword: randomPassword(), planId: plans[0]?.id || '' });
-    setCreated(null);
-    setCreating(true);
-  };
-
-  const createTenant = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      await api.post('/organizations/platform/tenants', {
-        organizationName: form.organizationName,
-        branchName: form.branchName || undefined,
-        ownerFullName: form.ownerFullName,
-        ownerEmail: form.ownerEmail,
-        ownerPassword: form.ownerPassword,
-        ownerPhone: form.ownerPhone || undefined,
-        planId: form.planId || undefined,
-        trialDays: form.planId && form.trialDays ? Number(form.trialDays) : undefined,
-      });
-      setCreated({ name: form.organizationName, email: form.ownerEmail.trim().toLowerCase(), password: form.ownerPassword });
-      await load();
-    } catch (error: unknown) {
-      showToast(errorText(error, 'تعذر إنشاء العميل'), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const openSubscription = (tenant: Tenant) => {
     setSubForm({ planId: tenant.subscription?.planId || plans[0]?.id || '', status: tenant.subscription?.status === 'active' ? 'active' : 'trialing', days: '14' });
@@ -175,24 +124,7 @@ export default function PlatformConsolePage() {
   ];
 
   return (
-    <div dir="rtl" className="min-h-screen bg-labbaik-page text-neutral-900 dark:text-white">
-      <header className="sticky top-0 z-30 border-b border-purple-100/60 dark:border-white/10 bg-labbaik-surface/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-700 text-white"><KeyRound className="h-5 w-5" /></div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold leading-tight">إدارة منصة تيل بوت</h1>
-              <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{me ? `${me.fullName} · ${me.email}` : '…'}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={toggleTheme} aria-label="تبديل المظهر">{theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
-            <Button variant="secondary" size="sm" onClick={logout}><LogOut className="h-4 w-4" />خروج</Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="space-y-6">
         <p className="rounded-xl border border-primary-500/20 bg-primary-500/5 px-4 py-3 text-sm text-neutral-700 dark:text-neutral-300">
           هذه اللوحة تعرض أرقامًا مجمّعة لكل عميل فقط. لا تظهر هنا محتوى الرسائل، ولا بيانات عملاء العميل، ولا أرقام أو إعدادات واتساب والويب هوك، ولا يمكن من هذا الحساب الدخول إلى لوحة أي عميل.
         </p>
@@ -218,7 +150,7 @@ export default function PlatformConsolePage() {
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-56"><Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="بحث بالاسم أو البريد" icon={<Search className="h-4 w-4" />} /></div>
               <Button variant="secondary" size="sm" onClick={load} isLoading={loading}><RefreshCcw className="h-4 w-4" />تحديث</Button>
-              <Button size="sm" onClick={openCreate} disabled={!plans.length && loading}><Plus className="h-4 w-4" />إضافة عميل</Button>
+              <Button size="sm" onClick={() => setCreating(true)} ><Plus className="h-4 w-4" />إضافة عميل</Button>
             </div>
           </div>
 
@@ -282,45 +214,8 @@ export default function PlatformConsolePage() {
             </table>
           </div>
         </Card>
-      </main>
 
-      <Modal isOpen={creating} onClose={() => !busy && setCreating(false)} title={created ? 'تم إنشاء العميل' : 'إضافة عميل جديد'} size="lg">
-        {created ? (
-          <div className="space-y-4 p-6">
-            <p className="text-sm">أُنشئت مساحة <strong>{created.name}</strong> بفرع رئيسي. أرسل بيانات الدخول للعميل؛ لن تظهر كلمة المرور مرة أخرى.</p>
-            <div className="space-y-1 rounded-lg bg-neutral-100 p-4 font-mono text-sm dark:bg-white/5" dir="ltr">
-              <div>Email: {created.email}</div>
-              <div>Password: {created.password}</div>
-              <div>Login: {window.location.origin}/login</div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => navigator.clipboard?.writeText(`${created.email}\n${created.password}\n${window.location.origin}/login`).then(() => showToast('تم النسخ', 'success'))}>نسخ</Button>
-              <Button onClick={() => setCreating(false)}>تم</Button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={createTenant} className="space-y-4 p-6">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input label="اسم العميل (المنظمة)" required value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} />
-              <Input label="اسم الفرع الأول" placeholder="الفرع الرئيسي" value={form.branchName} onChange={(e) => setForm({ ...form, branchName: e.target.value })} />
-              <Input label="اسم المالك" required value={form.ownerFullName} onChange={(e) => setForm({ ...form, ownerFullName: e.target.value })} />
-              <Input label="جوال المالك" placeholder="05XXXXXXXX" dir="ltr" value={form.ownerPhone} onChange={(e) => setForm({ ...form, ownerPhone: e.target.value })} />
-              <Input label="بريد الدخول" type="email" required dir="ltr" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
-              <div className="flex items-end gap-2">
-                <div className="flex-1"><Input label="كلمة المرور" required minLength={8} dir="ltr" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} /></div>
-                <Button type="button" variant="secondary" onClick={() => setForm({ ...form, ownerPassword: randomPassword() })} aria-label="توليد كلمة مرور"><Wand2 className="h-4 w-4" /></Button>
-              </div>
-              <Select label="الباقة" value={form.planId} onChange={(e) => setForm({ ...form, planId: e.target.value })} options={[{ value: '', label: 'بدون (الباقة المجانية الافتراضية)' }, ...planOptions]} />
-              <Input label="مدة التجربة (أيام)" type="number" min={1} max={365} disabled={!form.planId} value={form.trialDays} onChange={(e) => setForm({ ...form, trialDays: e.target.value })} />
-            </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">العميل الجديد منفصل تمامًا: له فريقه وفروعه ورقم واتساب خاص به يربطه من لوحته، ولا يرى بيانات أي عميل آخر.</p>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setCreating(false)} disabled={busy}>إلغاء</Button>
-              <Button type="submit" isLoading={busy}>إنشاء العميل</Button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      <CreateTenantModal isOpen={creating} onClose={() => setCreating(false)} onCreated={load} />
 
       <Modal isOpen={!!editing} onClose={() => !busy && setEditing(null)} title={editing ? `اشتراك ${editing.name}` : ''}>
         <form onSubmit={saveSubscription} className="space-y-4 p-6">

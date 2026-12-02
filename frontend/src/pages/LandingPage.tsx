@@ -36,7 +36,7 @@ import LogoAltImage from '../assets/logos/tael-bot-glyph-purple.svg';
 type Lang = 'ar' | 'en';
 
 const LANG_STORAGE_KEY = 'landing_lang';
-const CONTACT_EMAIL = 'info@mkhzin.com';
+const CONTACT_EMAIL = 'info@taelbot.com';
 
 const content = {
   ar: {
