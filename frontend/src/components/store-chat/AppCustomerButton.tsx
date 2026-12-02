@@ -59,11 +59,12 @@ export default function AppCustomerButton({ phone }: { phone: string }) {
       <button
         type="button"
         onClick={openDialog}
-        title="بيانات العميل في تطبيق المتجر"
+        title="عميل التطبيق: بياناته وطلباته في تطبيق المتجر"
+        aria-label="عميل التطبيق"
         className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border border-labbaik-border text-xs font-black text-neutral-700 dark:text-neutral-200 hover:border-labbaik-blue/40 hover:text-labbaik-blue transition-colors cursor-pointer"
       >
         <Smartphone size={16} />
-        <span className="hidden sm:inline">عميل التطبيق</span>
+        <span className="hidden @5xl:inline">عميل التطبيق</span>
       </button>
 
       {open && (
