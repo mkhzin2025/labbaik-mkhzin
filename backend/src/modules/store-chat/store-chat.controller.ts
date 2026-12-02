@@ -55,6 +55,24 @@ export class StoreChatController {
     return this.storeChat.needsReplyCount();
   }
 
+  @Get('customer-lookup')
+  @ApiOperation({ summary: 'The app account(s) of a phone number in every store branch, with a link to each in the store dashboard' })
+  customerLookup(@Request() req, @Query('phone') phone?: string) {
+    this.storeChat.assertEnabled(req.user.organizationId);
+    const digits = String(phone ?? '').replace(/\D/g, '');
+    if (digits.length < 9 || digits.length > 15) throw new HttpException('رقم الجوال غير صالح', 400);
+    return this.storeChat.lookupCustomer(digits);
+  }
+
+  @Get('order-lookup')
+  @ApiOperation({ summary: 'An order by number in every store branch, with shipping and preparation status and a link to it in the store dashboard' })
+  orderLookup(@Request() req, @Query('orderNumber') orderNumber?: string) {
+    this.storeChat.assertEnabled(req.user.organizationId);
+    const q = String(orderNumber ?? '').trim().replace(/^#/, '');
+    if (q.length < 3 || q.length > 40 || !/^[\p{L}\p{N}\-_ ]+$/u.test(q)) throw new HttpException('رقم الطلب غير صالح', 400);
+    return this.storeChat.lookupOrder(q);
+  }
+
   @Get('unread-total-count')
   unreadTotal(@Request() req, @Query('branch') branch?: string) {
     this.storeChat.assertEnabled(req.user.organizationId);

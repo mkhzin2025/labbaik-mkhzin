@@ -32,19 +32,25 @@ const weightLabel = (grams?: number) => {
 };
 
 /** Centered dialog in the platform's style, rendered on <body> so the side drawer cannot clip it. */
-function Dialog({ title, icon, onClose, children }: { title: ReactNode; icon: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, icon, onClose, children }: { title: ReactNode; icon: ReactNode; onClose: () => void; children: ReactNode }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    // Only the top dialog closes, when one is opened from inside another
+    const onKey = (event: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (event.key === 'Escape' && dialogs[dialogs.length - 1] === dialogRef.current) onClose();
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center bg-black/50 sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[1300] flex items-end sm:items-center justify-center bg-black/50 sm:p-4" onClick={onClose}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         dir="rtl"
@@ -67,7 +73,7 @@ function Dialog({ title, icon, onClose, children }: { title: ReactNode; icon: Re
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
       <h3 className="text-xs font-black text-labbaik-text-muted">{title}</h3>
@@ -77,7 +83,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** One label/value line; hidden when there is no value. */
-function Row({ label, value, ltr = false }: { label: string; value: ReactNode; ltr?: boolean }) {
+export function Row({ label, value, ltr = false }: { label: string; value: ReactNode; ltr?: boolean }) {
   if (value === null || value === undefined || value === '') return null;
   return (
     <div className="flex items-start justify-between gap-4 px-3.5 py-2.5 text-sm">
