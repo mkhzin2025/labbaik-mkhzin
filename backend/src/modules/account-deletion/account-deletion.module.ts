@@ -6,10 +6,12 @@ import { AccountDeletionController } from './account-deletion.controller';
 import { User } from '../users/entities/user.entity';
 import { OrganizationMember } from '../organizations/entities/organization-member.entity';
 import { ConfigModule } from '@nestjs/config';
+import { UsersModule } from '../users/users.module';
 import { PlatformAdminGuard } from '../billing/guards/platform-admin.guard';
 
 @Module({
   imports: [
+    UsersModule,
     TypeOrmModule.forFeature([AccountDeletionRequest, User, OrganizationMember]),
     ConfigModule,
   ],

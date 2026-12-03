@@ -14,11 +14,13 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { ChannelsModule } from '../channels/channels.module';
 import { BillingService } from './billing.service';
 import { BillingAdminController, BillingController, MoyasarWebhookController } from './billing.controller';
+import { UsersModule } from '../users/users.module';
 import { PlatformAdminGuard } from './guards/platform-admin.guard';
 import { BillingRenewalService } from './billing-renewal.service';
 
 @Module({
   imports: [
+    UsersModule,
     TypeOrmModule.forFeature([
       BillingPlan,
       Subscription,

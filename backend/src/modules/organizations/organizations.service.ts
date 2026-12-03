@@ -297,7 +297,7 @@ export class OrganizationsService {
     const phoneNumber = this.parsePhone(dto.phoneNumber);
     if (!phoneNumber && memberRoleOf(role) === 'support') throw new BadRequestException(SUPPORT_PHONE_REQUIRED);
 
-    const existing = await this.userRepository.findOne({ where: { email } });
+    const existing = await this.userRepository.createQueryBuilder('u').where('LOWER(u.email) = :email', { email }).getOne();
     if (existing) {
       const alreadyMember = await this.memberRepository.findOne({ where: { userId: existing.id, organizationId: organization.id } });
       throw new ConflictException(alreadyMember ? 'هذا البريد عضو في فريقك بالفعل.' : 'هذا البريد مسجّل بحساب آخر في المنصة. استخدم بريدًا مختلفًا.');
