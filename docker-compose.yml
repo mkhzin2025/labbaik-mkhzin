@@ -70,6 +70,8 @@ services:
       PUBLIC_WEBHOOK_URL: ${PUBLIC_WEBHOOK_URL:-https://${APP_DOMAIN:-taelbot.com}}
       COMPETITION_API_URL: ${COMPETITION_API_URL:-https://competition.mkhzin.com/api/integrations/participants}
       COMPETITION_API_KEY: ${COMPETITION_API_KEY:-}
+      # Key for GET /flows/public/export (X-Export-Key header), at least 32 characters; empty switches it off.
+      FLOW_EXPORT_KEY: ${FLOW_EXPORT_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

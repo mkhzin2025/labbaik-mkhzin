@@ -60,6 +60,17 @@ export class FlowsService {
     return flows.map((flow) => this.present(flow));
   }
 
+  /** For the key-protected export: one flow by id, or the protected ("official") flows when no id is given. */
+  async findForExport(id?: string) {
+    const flows = await this.flowRepository.find({
+      where: id ? { id } : { isProtected: true },
+      relations: { store: true },
+      order: { name: 'ASC' },
+    });
+    if (!flows.length) throw new NotFoundException('Flow not found');
+    return flows.map((flow) => ({ ...flow, isActive: FlowsService.isLive(flow) }));
+  }
+
   private async findEntity(id: string, storeId: string, organizationId?: string | null) {
     const flow = await this.flowRepository.findOne({
       where: { id, ...this.scope(storeId, organizationId) }
