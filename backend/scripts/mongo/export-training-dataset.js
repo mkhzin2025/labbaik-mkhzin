@@ -12,6 +12,7 @@
 //   - message metadata (WhatsApp ids, business numbers, shared contacts, locations), attachments, file names
 //   - team member names and ids (closures, closedBy, agentName)
 //   - system errors, reactions, rating requests and rating taps
+//   - campaign / broadcast messages (type 'template'): they are marketing, not answers to the customer
 // And inside the text itself these are replaced with tags:
 //   phone numbers → [جوال]   national/iqama ids → [هوية]   card numbers → [بطاقة]   IBAN → [آيبان]
 //   other long numbers (orders, tracking, 7+ digits) → [رقم]   e-mails → [بريد]   links → [رابط]
@@ -42,12 +43,13 @@
 //                        they count as team replies. Set false to keep only messages known to be typed by the team.
 //   MIN_TEAM_REPLIES=1   skip conversations with fewer team replies than this
 //   OUT_DIR='/tmp/x'     where to write
+//   SAMPLE=3000          a uniform random pick of this many conversations out of all that qualify (reads them all)
 // =====================================================================================================
 
 const fs = require('fs');
 const crypto = require('crypto');
 
-/* global LIMIT, SINCE, STORE, INCLUDE_BOT, LEGACY_AS_AGENT, MIN_TEAM_REPLIES, OUT_DIR */
+/* global LIMIT, SINCE, STORE, INCLUDE_BOT, LEGACY_AS_AGENT, MIN_TEAM_REPLIES, OUT_DIR, SAMPLE */
 const opts = {
   limit: typeof LIMIT !== 'undefined' ? Number(LIMIT) || 0 : 0,
   since: typeof SINCE !== 'undefined' ? SINCE : null,
@@ -56,6 +58,7 @@ const opts = {
   legacyAsAgent: typeof LEGACY_AS_AGENT !== 'undefined' ? LEGACY_AS_AGENT !== false : true,
   minTeamReplies: typeof MIN_TEAM_REPLIES !== 'undefined' ? Number(MIN_TEAM_REPLIES) : 1,
   outDir: typeof OUT_DIR !== 'undefined' ? String(OUT_DIR) : '/tmp/labbaik-export',
+  sample: typeof SAMPLE !== 'undefined' ? Number(SAMPLE) || 0 : 0,
 };
 const BATCH = 500;
 const OUT = opts.outDir;
@@ -64,7 +67,7 @@ const OUT = opts.outDir;
 
 const stats = {
   conversationsRead: 0, conversationsWritten: 0, skippedNoTeamReply: 0, skippedNoCustomer: 0,
-  messages: { customer: 0, agent: 0, agent_legacy: 0, bot: 0, dropped: 0 },
+  messages: { customer: 0, agent: 0, agent_legacy: 0, bot: 0, campaign: 0, dropped: 0 },
   pairs: 0, redactions: {},
 };
 const count = (tag) => { stats.redactions[tag] = (stats.redactions[tag] || 0) + 1; return tag; };
@@ -81,11 +84,12 @@ function classifyNumber(raw) {
   return count('[رقم]');
 }
 
-// Lets "احمد" match "أحمد/إحمد/آحمد", "فاطمة" match "فاطمه", "مصطفى" match "مصطفي".
-const ARABIC_VARIANTS = { 'ا': '[اأإآ]', 'أ': '[اأإآ]', 'إ': '[اأإآ]', 'آ': '[اأإآ]', 'ة': '[ةه]', 'ه': '[ةه]', 'ى': '[ىي]', 'ي': '[ىي]' };
+// Lets "احمد" match "أحمد/إحمد/آحمد" and "فاطمة" match "فاطمه".
+// (ي/ى are NOT folded: that made the name "علي" match the word "على".)
+const ARABIC_VARIANTS = { 'ا': '[اأإآ]', 'أ': '[اأإآ]', 'إ': '[اأإآ]', 'آ': '[اأإآ]', 'ة': '[ةه]', 'ه': '[ةه]' };
 const escapeName = (s) => [...s].map((c) => ARABIC_VARIANTS[c] || c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
 // Words in a name that are too common to replace on their own.
-const NAME_STOPWORDS = new Set(['ابو', 'أبو', 'بن', 'بنت', 'عبد', 'ال', 'آل', 'ام', 'أم', 'الله', 'mr', 'mrs', 'ms', 'dr', 'eng', 'the', 'and',
+const NAME_STOPWORDS = new Set(['على', 'الى', 'إلى', 'الي', 'عليكم', 'السلام', 'اهلا', 'أهلا', 'مرحبا', 'شكرا', 'تمام', 'طيب', 'ابو', 'أبو', 'بن', 'بنت', 'عبد', 'ال', 'آل', 'ام', 'أم', 'الله', 'mr', 'mrs', 'ms', 'dr', 'eng', 'the', 'and',
   'متجر', 'مؤسسة', 'شركة', 'store', 'shop', 'iphone', 'android', 'whatsapp']);
 
 function nameTokens(name) {
@@ -129,6 +133,7 @@ function roleOf(m) {
   if (m.from === 'me') {
     const source = m.metadata && m.metadata.source;
     if (source === 'rating_request') return null;
+    if (m.type === 'template') return 'campaign'; // campaign / broadcast templates: never training replies
     if (m.isManual === true) return 'agent';
     if (m.isManual === false || source === 'flow' || source === 'ai_reply') return 'bot';
     return 'agent_legacy';
@@ -171,6 +176,7 @@ function buildConversation(c) {
     if (role === 'agent_legacy') stats.messages.agent_legacy++;
     else if (role) stats.messages[role]++;
     else { stats.messages.dropped++; continue; }
+    if (role === 'campaign') continue;
     if (role === 'agent_legacy') role = opts.legacyAsAgent ? 'agent' : 'bot';
     if (role === 'bot' && !opts.includeBot) continue;
     const raw = rawText(m);
@@ -213,6 +219,8 @@ const csvCell = (v) => {
 
 // ---------------------------------------------------------------- run
 
+let bufConv = [], bufChat = [], bufPairs = [], reservoir = [], seen = 0, fConv, fChat, fPairs, flush;
+
 function main() {
   const filter = { 'messages.from': 'me' };
   if (opts.since) filter.lastMessageAt = { $gte: new Date(opts.since) };
@@ -226,9 +234,9 @@ function main() {
   };
 
   fs.mkdirSync(OUT, { recursive: true });
-  const fConv = fs.openSync(`${OUT}/conversations.jsonl`, 'w');
-  const fChat = fs.openSync(`${OUT}/chat_format.jsonl`, 'w');
-  const fPairs = fs.openSync(`${OUT}/pairs.csv`, 'w');
+  fConv = fs.openSync(`${OUT}/conversations.jsonl`, 'w');
+  fChat = fs.openSync(`${OUT}/chat_format.jsonl`, 'w');
+  fPairs = fs.openSync(`${OUT}/pairs.csv`, 'w');
   fs.writeSync(fPairs, '﻿' + ['conversation_id', 'platform', 'store', 'rating', 'customer_message', 'team_reply'].join(',') + '\n');
 
   const coll = db.getCollection('conversations');
@@ -237,8 +245,7 @@ function main() {
   const cursor = coll.find(filter, projection).sort({ _id: 1 }).batchSize(BATCH);
   if (cursor.noCursorTimeout) cursor.noCursorTimeout();
 
-  let bufConv = [], bufChat = [], bufPairs = [];
-  const flush = () => {
+  flush = () => {
     if (bufConv.length) fs.writeSync(fConv, bufConv.join('\n') + '\n');
     if (bufChat.length) fs.writeSync(fChat, bufChat.join('\n') + '\n');
     if (bufPairs.length) fs.writeSync(fPairs, bufPairs.join('\n') + '\n');
@@ -255,6 +262,25 @@ function main() {
     if (!conv.messages.some((m) => m.role === 'customer')) { stats.skippedNoCustomer++; continue; }
     if (teamReplies < opts.minTeamReplies) { stats.skippedNoTeamReply++; continue; }
 
+    if (opts.sample) { // reservoir sampling: a uniform random pick of `sample` conversations from all that qualify
+      seen++;
+      if (reservoir.length < opts.sample) reservoir.push(conv);
+      else { const j = Math.floor(Math.random() * seen); if (j < opts.sample) reservoir[j] = conv; }
+    } else emit(conv);
+    if (bufConv.length >= BATCH) flush();
+    if (stats.conversationsRead % 20000 === 0) {
+      const rate = stats.conversationsRead / ((Date.now() - started) / 1000);
+      print(`  ${stats.conversationsRead} / ${total} read, ${opts.sample ? seen + ' qualify' : stats.conversationsWritten + ' written'} (${Math.round(rate)}/s)`);
+    }
+  }
+  for (const conv of reservoir) emit(conv);
+  if (opts.sample) stats.qualifying = seen;
+  flush();
+  [fConv, fChat, fPairs].forEach((f) => fs.closeSync(f));
+  finish(started);
+}
+
+function emit(conv) {
     stats.conversationsWritten++;
     bufConv.push(JSON.stringify(conv));
     const t = turns(conv);
@@ -267,15 +293,9 @@ function main() {
         stats.pairs++;
       }
     }
-    if (bufConv.length >= BATCH) flush();
-    if (stats.conversationsRead % 20000 === 0) {
-      const rate = stats.conversationsRead / ((Date.now() - started) / 1000);
-      print(`  ${stats.conversationsRead} / ${total} read, ${stats.conversationsWritten} written (${Math.round(rate)}/s)`);
-    }
-  }
-  flush();
-  [fConv, fChat, fPairs].forEach((f) => fs.closeSync(f));
+}
 
+function finish(started) {
   stats.options = opts;
   stats.finishedAt = new Date().toISOString();
   stats.seconds = Math.round((Date.now() - started) / 1000);
